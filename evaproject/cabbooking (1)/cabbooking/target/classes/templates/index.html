@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8" />
+    <title>Cab Booking (India)</title>
+    <!-- Modern Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            font-family: 'Poppins', sans-serif;
+            background: var(--bg,#f3f4f6);
+            color: var(--text,#000);
+            transition: background 0.3s,color 0.3s;
+        }
+
+        #map {
+            height: 100vh;
+            width: 100%;
+            position: fixed;
+            top: 0; left: 0;
+            z-index: 0;
+        }
+
+        /* Floating Booking Card */
+        .floating-card {
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 94%;
+            max-width: 520px;
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 10px 32px rgba(11,20,40,0.15);
+            padding: 24px;
+            z-index: 1400;
+            transition: transform .3s, box-shadow .3s;
+        }
+
+        .floating-card:hover {
+            transform: translateX(-50%) translateY(-2px);
+            box-shadow: 0 12px 40px rgba(11,20,40,0.18);
+        }
+
+        .title {
+            text-align:center;
+            color:#1976d2;
+            font-weight:600;
+            margin-bottom:14px;
+            font-size:35px;
+        }
+
+        .input-row {
+            display:flex;
+            align-items:center;
+            gap:12px;
+            margin-bottom:12px;
+            position:relative;
+        }
+
+        .material-symbols-outlined {
+            font-variation-settings: 'wght' 500;
+            font-size:22px;
+            color:#1976d2;
+            width:28px;
+            text-align:center;
+            flex:0 0 28px;
+        }
+
+        input {
+            flex:1;
+            padding:12px 14px;
+            border-radius:12px;
+            border:1px solid #d6dfe9;
+            font-size:15px;
+            outline:none;
+            background:#fff;
+            transition: box-shadow 0.2s,border 0.2s;
+        }
+
+        input:focus {
+            border-color:#1976d2;
+            box-shadow:0 4px 18px rgba(25,118,210,0.1);
+        }
+
+        .suggestions {
+            position:absolute;
+            left:40px; right:0; top:50px;
+            background:#fff;
+            border-radius:12px;
+            box-shadow:0 6px 22px rgba(11,20,40,0.12);
+            z-index:1500;
+            display:none;
+            max-height:230px;
+            overflow:auto;
+            border:1px solid #e6eef6;
+        }
+
+        .suggestions div {
+            padding:10px 12px;
+            cursor:pointer;
+            font-size:14px;
+        }
+
+        .suggestions div:hover {
+            background:#eef6ff;
+        }
+
+        .btn-row {
+            display:flex;
+            gap:12px;
+            margin-top:10px;
+        }
+
+        .btn {
+            flex:1;
+            border:none;
+            border-radius:12px;
+            background:#1976d2;
+            color:#fff;
+            padding:12px;
+            cursor:pointer;
+            font-weight:600;
+            font-size:15px;
+            box-shadow:0 6px 12px rgba(25,118,210,0.12);
+            transition:transform .2s, box-shadow .2s;
+        }
+
+        .btn:hover {
+            transform:scale(1.02);
+            box-shadow:0 8px 18px rgba(25,118,210,0.18);
+        }
+
+        .btn.secondary { background:#6c757d; }
+
+        #result {
+            text-align:center;
+            margin-top:12px;
+            color:#198754;
+            font-weight:600;
+            font-size:15px;
+        }
+
+        ul#bookingList {
+            margin:10px 0 0;
+            padding:0;
+            list-style:none;
+            color:#374151;
+            font-size:14px;
+            text-align:center;
+        }
+
+        ul#bookingList li { padding:6px 0; }
+
+        #eta {
+            position:absolute;
+            bottom:20px;
+            right:20px;
+            background:rgba(0,0,0,0.75);
+            color:white;
+            padding:8px 12px;
+            border-radius:8px;
+            font-size:14px;
+            display:none;
+            z-index:2000;
+        }
+
+        /* Loader */
+        #loading {
+            position:fixed;
+            inset:0;
+            background:rgba(255,255,255,0.7);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            z-index:4000;
+        }
+        #loading.hidden { display:none; }
+        .spinner {
+            width:52px; height:52px;
+            border:4px solid #ddd;
+            border-top:4px solid #1976d2;
+            border-radius:50%;
+            animation:spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform:rotate(360deg); } }
+
+        /* Toast */
+        .toast {
+            position:fixed;
+            bottom:30px;
+            left:50%;
+            transform:translateX(-50%);
+            background:#323232;
+            color:#fff;
+            padding:12px 20px;
+            border-radius:10px;
+            opacity:0;
+            transition:opacity .4s;
+            z-index:5000;
+            font-size:25px;
+        }
+        .toast.show { opacity:1; }
+
+        .theme-toggle {
+            position:absolute;
+            top:10px;
+            right:10px;
+            background:rgba(255,255,255,0.9);
+            border-radius:50%;
+            padding:6px;
+            cursor:pointer;
+            box-shadow:0 4px 10px rgba(0,0,0,0.1);
+            transition:transform .2s;
+        }
+
+        .theme-toggle:hover { transform:scale(1.1); }
+
+        body.dark {
+            --bg:#121212;
+            --text:#f9f9f9;
+        }
+        body.dark .floating-card {
+            background:rgba(30,30,30,0.9);
+            color:#f9f9f9;
+        }
+        body.dark input {
+            background:#1f1f1f;
+            color:#fff;
+            border-color:#444;
+        }
+        body.dark .btn.secondary { background:#444; }
+
+        /* Fare Modal */
+        .modal-bg {
+            position:fixed; top:0; left:0; width:100%; height:100%;
+            background:rgba(0,0,0,0.36);
+            display:flex; align-items:center; justify-content:center;
+            z-index:3000;
+        }
+        .modal {
+            background:white;
+            padding:26px;
+            border-radius:14px;
+            width:340px;
+            max-width:92%;
+            text-align:center;
+            box-shadow:0 10px 40px rgba(0,0,0,0.18);
+        }
+        .modal h4 { margin:0 0 10px; color:#1976d2; font-size:18px; }
+        .modal p { margin:6px 0; font-size:15px; color:#333; }
+        .modal select {
+            width:100%; padding:10px; border-radius:10px;
+            border:1px solid #d6dfe9; margin-top:8px; background:#fff;
+            font-size:15px;
+        }
+        .modal .modal-buttons {
+            display:flex; gap:10px; margin-top:14px;
+        }
+        .modal .modal-buttons button {
+            flex:1; padding:10px; border-radius:10px;
+            border:none; cursor:pointer; font-weight:600;
+        }
+        .modal .confirm { background:#1976d2; color:#fff; }
+        .modal .cancel { background:#6c757d; color:#fff; }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="toggleTheme" class="theme-toggle material-symbols-outlined">dark_mode</div>
+<div id="loading" class="hidden"><div class="spinner"></div></div>
+
+<div class="floating-card" id="uiCard">
+    <div class="title">🚖 Eva Cabs </div>
+    <div class="input-row">
+        <span class="material-symbols-outlined">my_location</span>
+        <input id="pickup" placeholder="Pickup city (e.g. Chennai)" autocomplete="off" />
+        <div id="pickup-suggestions" class="suggestions"></div>
+    </div>
+    <div class="input-row">
+        <span class="material-symbols-outlined">location_on</span>
+        <input id="drop" placeholder="Drop city (e.g. Bangalore)" autocomplete="off" />
+        <div id="drop-suggestions" class="suggestions"></div>
+    </div>
+    <div class="btn-row">
+        <button class="btn" id="bookBtn">Book Cab</button>
+        <button class="btn secondary" id="clearBtn">Clear</button>
+    </div>
+    <p id="result"></p>
+    <ul id="bookingList"></ul>
+</div>
+
+<div id="eta">ETA: Calculating...</div>
+
+<!-- Include your working JS code from previous version here -->
+<script>
+        const ORS_API_KEY="eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjU1ODYwYjQ4NTJjYTQ2ZTg5ZjYxMzY3OTU4ZDgzYjRiIiwiaCI6Im11cm11cjY0In0=";
+        const NOMINATIM_BASE="https://nominatim.openstreetmap.org/search";
+        const FARE_PER_KM=15,FARE_PER_MIN=2;
+        const map=L.map('map').setView([20.5937,78.9629],5);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+
+        let pickupMarker,dropMarker,routeLine,driverMarker,driverInterval,currentRouteCoords=[];
+        const carIcon=L.icon({iconUrl:"/images/googlemaps-customcaricons-removebg-preview.png",iconSize:[40,40],iconAnchor:[20,20]});
+
+        const loader=document.getElementById('loading');
+        function showLoader(){loader.classList.remove('hidden');}
+        function hideLoader(){loader.classList.add('hidden');}
+        function showToast(msg){const t=document.createElement('div');t.className='toast show';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.classList.remove('show'),2500);setTimeout(()=>t.remove(),3000);}
+
+        function debounce(fn,delay=300){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),delay);};}
+        async function fetchNominatim(q){const url=`${NOMINATIM_BASE}?format=jsonv2&countrycodes=in&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`;const res=await fetch(url,{headers:{'Accept-Language':'en'}});return res.json();}
+        function preferCities(r){if(!Array.isArray(r))return[];const p=r.filter(x=>{const a=x.address||{};return a.city||a.town||a.village||x.type==='city';});return p.length?p:r;}
+
+        function setupAutocomplete(iId,sId){
+        const input=document.getElementById(iId),box=document.getElementById(sId);
+        const showBox=(it)=>{box.innerHTML='';if(!it.length){box.style.display='none';return;}
+        it.forEach(r=>{const a=r.address||{};const city=a.city||a.town||a.village||r.display_name.split(',')[0];const st=a.state||'';const text=st?`${city}, ${st}`:city;
+        const div=document.createElement('div');div.textContent=text;
+        div.onclick=()=>{input.value=text;input.dataset.lat=r.lat;input.dataset.lon=r.lon;box.style.display='none';};
+        box.appendChild(div);});
+        box.style.display='block';};
+        const onInput=debounce(async()=>{const q=input.value.trim();if(q.length<2){box.style.display='none';return;}
+        try{const d=await fetchNominatim(q);showBox(preferCities(d));}catch(e){box.style.display='none';}},300);
+        input.addEventListener('input',onInput);
+        document.addEventListener('click',e=>{if(!box.contains(e.target)&&e.target!==input){box.style.display='none';}});
+    }
+        setupAutocomplete('pickup','pickup-suggestions');setupAutocomplete('drop','drop-suggestions');
+
+        async function updateMap(){
+        const p=document.getElementById('pickup'),d=document.getElementById('drop');
+        if(!p.dataset.lat||!d.dataset.lat){showToast("Select both pickup and drop!");return;}
+        showLoader();
+        if(pickupMarker)map.removeLayer(pickupMarker);if(dropMarker)map.removeLayer(dropMarker);if(routeLine)map.removeLayer(routeLine);
+        pickupMarker=L.marker([+p.dataset.lat,+p.dataset.lon]).addTo(map).bindPopup('Pickup');
+        dropMarker=L.marker([+d.dataset.lat,+d.dataset.lon]).addTo(map).bindPopup('Drop');
+        const start=`${p.dataset.lon},${p.dataset.lat}`,end=`${d.dataset.lon},${d.dataset.lat}`;
+        try{
+        const res=await fetch(`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${ORS_API_KEY}&start=${start}&end=${end}`);
+        const data=await res.json();
+        const coords=data.features[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+        currentRouteCoords=coords;
+        const sum=data.features[0].properties.summary;
+        routeLine=L.polyline(coords,{color:'#1976d2',weight:5}).addTo(map);
+        map.fitBounds(routeLine.getBounds(),{padding:[40,40]});
+        hideLoader();
+        showFareEstimate(sum.distance/1000,sum.duration/60);
+    }catch(e){hideLoader();showToast("Routing failed!");}
+    }
+
+        function showFareEstimate(km,min){
+        const m=document.createElement('div');
+        m.className='modal-bg';
+        m.innerHTML=`<div class="modal"><h4>Estimated Fare</h4>
+      <p><strong>Distance:</strong> ${km.toFixed(1)} km</p>
+      <p><strong>Duration:</strong> ${min.toFixed(0)} mins</p>
+      <label><strong>Vehicle type</strong></label>
+      <select id="vehicleSelect"><option value="1">Mini</option><option value="1.2">Sedan</option><option value="1.5">SUV</option></select>
+      <p id="fareText"><strong>Fare:</strong> ₹${calcFare(km,min,1).toFixed(0)}</p>
+      <div class="modal-buttons"><button class="confirm" id="confirmBtn">Confirm</button><button class="cancel" id="cancelBtn">Cancel</button></div></div>`;
+        document.body.appendChild(m);
+        const sel=m.querySelector('#vehicleSelect'),fareTxt=m.querySelector('#fareText');
+        sel.onchange=()=>{fareTxt.innerHTML=`<strong>Fare:</strong> ₹${calcFare(km,min,parseFloat(sel.value)).toFixed(0)}`;};
+        m.querySelector('#confirmBtn').onclick=async()=>{m.remove();await confirmBooking();startDriverSimulation(currentRouteCoords);};
+        m.querySelector('#cancelBtn').onclick=()=>m.remove();
+    }
+        function calcFare(km,min,m){return Math.max(50,((km*FARE_PER_KM)+(min*FARE_PER_MIN))*m);}
+        async function confirmBooking(){
+        const p=document.getElementById('pickup').value,d=document.getElementById('drop').value;
+        try{
+        const r=await fetch(`/book?pickup=${encodeURIComponent(p)}&drop=${encodeURIComponent(d)}`,{method:'POST'});
+        const t=await r.text();document.getElementById('result').textContent=t;showToast("Cab booked! 🚗");loadBookings();
+    }catch(e){document.getElementById('result').textContent='Booking failed';}
+    }
+
+        document.getElementById('bookBtn').onclick=e=>{e.preventDefault();updateMap();};
+        document.getElementById('clearBtn').onclick=()=>{
+        ['pickup','drop'].forEach(id=>{const el=document.getElementById(id);el.value='';delete el.dataset.lat;delete el.dataset.lon;});
+        if(pickupMarker)map.removeLayer(pickupMarker);if(dropMarker)map.removeLayer(dropMarker);
+        if(routeLine)map.removeLayer(routeLine);document.getElementById('result').textContent='';map.setView([20.5937,78.9629],5);
+        if(driverMarker)map.removeLayer(driverMarker);if(driverInterval)clearInterval(driverInterval);
+    };
+
+        async function loadBookings(){
+        try{const res=await fetch('/bookings');const arr=await res.json();const list=document.getElementById('bookingList');list.innerHTML='';
+        arr.forEach(b=>{const li=document.createElement('li');li.textContent=`${b.pickupLocation} → ${b.dropLocation} (${b.status})`;list.appendChild(li);});
+    }catch(e){document.getElementById('bookingList').innerHTML='<li>Failed to load bookings</li>';}
+    }
+        loadBookings();
+
+        function startDriverSimulation(coords){
+        if(driverMarker)map.removeLayer(driverMarker);
+        if(driverInterval)clearInterval(driverInterval);
+        if(!coords||coords.length===0)return;
+        let i=0;driverMarker=L.marker(coords[i],{icon:carIcon}).addTo(map).bindPopup('Driver en route');
+        const total=coords.length;
+        driverInterval=setInterval(()=>{
+        i++;
+        if(i>=total){clearInterval(driverInterval);driverMarker.bindPopup('Arrived 🚩').openPopup();document.getElementById('eta').style.display='none';return;}
+        driverMarker.setLatLng(coords[i]);
+        document.getElementById('eta').style.display='block';
+        document.getElementById('eta').textContent=`ETA: ${Math.max(1,Math.ceil((total-i)/8))} min`;
+    },800);
+    }
+
+        const themeBtn=document.getElementById('toggleTheme');
+        themeBtn.onclick=()=>{
+        document.body.classList.toggle('dark');
+        themeBtn.textContent=document.body.classList.contains('dark')?'light_mode':'dark_mode';
+    };
+</script>
+</body>
+</html>
